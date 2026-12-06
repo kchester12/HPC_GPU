@@ -67,6 +67,12 @@ footer{color:var(--muted);text-align:center;font-size:13px;padding:0 20px 40px}
    ===================================================================== */
 const pages = [
   {
+    title: "Onboarding STAR-CCM+ on Slurm and AWS ParallelCluster (slides)",
+    file:  "presentations/starccm-slurm-aws-onboarding-runbook.pdf",
+    desc:  "Eight-slide runbook deck: memory sizing for mesher and solver, one-rank-per-GPU launch and NUMA pinning, Design Manager pre-allocation, a ParallelCluster layout, go-live checks, and a repeatable loop for onboarding any solver. Study notes built from Siemens and AWS documentation.",
+    tags:  ["Slurm", "Cloud", "GPU", "CFD"],
+  },
+  {
     title: "Tracing an MPI or Training Job End to End",
     file:  "tracing_mpi_job_end_to_end.html",
     desc:  "Start from the Slurm job ID and map every rank, network peer, open file, and GPU a distributed job touches: the manual method, the jobtrace.py script, and when to adopt Nsight Systems or Darshan instead.",
