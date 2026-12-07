@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploying munge and slurmd with Ansible</title>
+<meta name="description" content="Install locally built munge and slurmd on Slurm compute nodes with Ansible, keep slurm.conf on NFS, and stop SSH host keys from breaking Ansible after every reimage.">
+<style>
+:root{--text:#e8f1ff;--muted:#9db2cc;--cyan:#40d9ff;--green:#43e3a2;--amber:#ffcb66;--accent:#43e3a2;--shadow:0 16px 42px rgba(0,0,0,.28)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(circle at 20% 0,#123357 0,#07111f 38%,#030914 100%);color:var(--text);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:24px 20px 22px;border-bottom:1px solid #203650;background:rgba(5,15,28,.84)}
+.wrap{max-width:980px;margin:auto}
+.back{display:inline-block;margin-bottom:8px;color:var(--cyan);text-decoration:none;font-size:14px;font-weight:700}.back:hover{text-decoration:underline}
+h1{margin:0;font-size:clamp(26px,4.5vw,40px);letter-spacing:-.03em;line-height:1.2}
+.sub{margin:8px 0 0;color:var(--muted)}
+main{padding:24px 20px 70px}
+nav.toc{margin:0 0 22px;padding:16px 18px;border:1px solid #2a4b6b;border-radius:14px;background:rgba(10,24,41,.85)}
+nav.toc strong{display:block;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan);margin-bottom:8px}
+nav.toc ol{margin:0;padding-left:22px;columns:2;column-gap:28px}nav.toc li{break-inside:avoid}
+nav.toc a{color:var(--text);text-decoration:none}nav.toc a:hover{color:var(--cyan)}
+section.part{margin:0 0 22px;padding:22px 22px 18px;border:1px solid #203d59;border-radius:18px;background:rgba(10,24,41,.86);box-shadow:var(--shadow);position:relative;overflow:hidden}
+section.part::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--accent)}
+h2{margin:0 0 10px;font-size:23px;line-height:1.3}
+h3{margin:22px 0 8px;font-size:18px;color:#cfe6ff}
+p{margin:8px 0}a{color:var(--cyan)}
+ul,ol{margin:8px 0;padding-left:22px}li{margin:5px 0}
+code{font:14px ui-monospace,SFMono-Regular,Consolas,monospace;background:#0b2036;border:1px solid #1f3e5c;border-radius:6px;padding:1px 5px;color:#bfeaff}
+pre{margin:10px 0;background:#050c16;border:1px solid #1d3851;border-radius:10px;padding:14px;overflow:auto}
+pre code{background:none;border:0;padding:0;font-size:14px;line-height:1.5;white-space:pre}
+.table-wrap{overflow-x:auto;margin:10px 0}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:15px}
+th,td{border:1px solid #27455f;padding:9px 11px;text-align:left;vertical-align:top}
+th{background:#102943;color:#d6ecff}td{background:#0a1728}
+blockquote{margin:14px 0;padding:12px 16px;border-left:4px solid var(--cyan);background:#0b2236;border-radius:8px}
+blockquote p{margin:4px 0}blockquote strong{color:var(--cyan)}
+ul.task-list{list-style:none;padding-left:0}
+li.task-list-item{padding:10px 12px;margin:8px 0;border:1px solid #23425f;border-radius:11px;background:#0a1728}
+li.task-list-item label{display:inline}
+li.task-list-item input{width:17px;height:17px;margin:0 10px 0 0;vertical-align:-3px;accent-color:var(--green);cursor:pointer}
+li.task-list-item.done{opacity:.6}
+.progress{position:sticky;top:0;z-index:5;margin:0 0 18px;padding:10px 14px;border:1px solid #2a4b6b;border-radius:12px;background:rgba(7,19,33,.95);display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
+.bar{flex:1 1 180px;height:8px;border-radius:99px;background:#16304a;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--green);transition:width .2s}
+.progress button{border:1px solid #31516f;background:#112842;color:var(--text);padding:5px 11px;border-radius:9px;cursor:pointer;font-weight:700}
+footer{color:var(--muted);text-align:center;font-size:13px;padding:0 20px 40px}
+nav.toc+section.part{margin-top:0}
+.fig{margin:14px 0 6px;padding:14px;border:1px solid #1d3851;border-radius:12px;background:#07131f}
+.fig svg{display:block;width:100%;height:auto;font:13px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.fig figcaption{margin-top:8px;color:var(--muted);font-size:13px;text-align:center}
+.nd rect{fill:#0b2036;stroke:#2f6f9f;stroke-width:1.4}.nd text{fill:#e8f1ff}
+.nd.key rect{stroke:#40d9ff;fill:#0c2a42}.nd.k8s rect{stroke:#3f86c6}.nd.end rect{stroke:#43e3a2;fill:#0b2a26}.nd.warn rect{stroke:#ffcb66;fill:#2a2412}
+.ln{fill:none;stroke:#6f93b8;stroke-width:1.6}.ln.dash{stroke-dasharray:6 5}.ahp{fill:#6f93b8}
+.lb{fill:#07131f}.lt{fill:#9db2cc;font-size:12px}.lt.dim{fill:#9db2cc;font-style:italic}.hd{fill:#40d9ff;font-weight:700;font-size:13px}
+.life{stroke:#2a4b6b;stroke-dasharray:4 5}.opt{fill:rgba(64,217,255,.05);stroke:#2f6f9f;stroke-dasharray:3 3}.opttag{fill:#0c2a42;stroke:#2f6f9f}
+.badge{fill:#40d9ff}.bt{fill:#031021;font-weight:800;font-size:12px}
+@media(max-width:760px){nav.toc ol{columns:1}section.part{padding:18px 15px}}
+@media print{.fig{background:#fff!important}.nd rect,.lb{fill:#fff!important}.nd text,.lt{fill:#111!important}body{background:#fff;color:#111}header,nav.toc,section.part,td,th,blockquote,li.task-list-item{background:#fff!important;color:#111!important;box-shadow:none}pre,code{background:#f4f4f4!important;color:#111!important}.back,.progress{display:none}}
+.nd text.nm,text.nm{fill:#e8f1ff;font-weight:600}.nd text.sb{fill:#9db2cc;font-size:11.5px}.nd.end text.sb{fill:#e8f1ff}.sb2{fill:#e8f1ff}.nd polygon{fill:none;stroke:#2f6f9f;stroke-width:1.4}.ttl{fill:#e8f1ff;font-weight:600;font-size:15px}.zone{fill:rgba(64,217,255,.04);stroke:#203d59}.lt{font-size:11.5px}
+@media print{text.nm,.sb2,.ttl{fill:#111!important}.zone{fill:#fff!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<a class="back" href="./">← All runbooks</a>
+<h1>Deploying munge and slurmd with Ansible</h1>
+<p class="sub">Install locally built munge and slurmd on Slurm compute nodes with Ansible, keep slurm.conf on NFS, and stop SSH host keys from breaking Ansible after every reimage.</p>
+</div></header>
+<main><div class="wrap">
+<nav class="toc"><strong>Contents</strong><ol><li><a href="#overview">Overview</a></li><li><a href="#step-by-step-rollout">Step-by-step rollout</a></li><li><a href="#ssh-and-reimaged-hosts">SSH and reimaged hosts</a></li><li><a href="#reimage-runbook-and-upgrades">Reimage runbook and upgrades</a></li><li><a href="#glossary">Glossary</a></li></ol></nav>
+
+<section class="part" id="overview"><h2>1. Overview</h2>
+<p>One Ansible playbook turns any freshly imaged host into a working Slurm compute node: it installs your own munge and Slurm RPMs at a pinned version, mounts slurm.conf from NFS, installs the shared munge key and starts both daemons. The same playbook runs for the first 10 hosts, for every reimage, and for every upgrade.</p>
+<p><strong>Assumptions</strong></p>
+<ul>
+<li>Hosts run Rocky Linux 9 (8 works the same way; change the repo paths).</li>
+<li>You compile munge and Slurm yourself and package them with <code>rpmbuild -ta</code>, so you decide the version. Those RPMs ship their own systemd unit files.</li>
+<li>slurm.conf lives on an NFS share that every node mounts read-only; slurmctld and slurmdbd already run elsewhere.</li>
+<li>Ansible runs from one admin host (the control node) as a dedicated service account with passwordless sudo on the nodes.</li>
+</ul>
+<p>The usual failure point is not the playbook but SSH: a reimaged host has a new host key and none of your keys, so Ansible cannot reach it. The SSH section fixes that at provisioning time, so a reimage needs no hand work.</p>
+<figure class="fig"><svg viewBox="0 0 760 416" role="img" aria-label="Every node, new or reimaged, follows one path into service" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ahp"/></marker></defs><text class="ttl" x="24" y="32">Every node, new or reimaged, follows one path into service</text><rect class="zone" x="24" y="56" width="704" height="104" rx="9"/><text class="nm" x="106" y="104" text-anchor="middle">One-time</text><text class="nm" x="106" y="120" text-anchor="middle">setup</text><path class="ln" d="M286 144V200" marker-end="url(#ah)"/><path class="ln" d="M466 144V200" marker-end="url(#ah)"/><path class="ln" d="M646 144V200" marker-end="url(#ah)"/><path class="ln" d="M188.0 236H204.0" marker-end="url(#ah)"/><path class="ln" d="M368.0 236H384.0" marker-end="url(#ah)"/><path class="ln" d="M548.0 236H564.0" marker-end="url(#ah)"/><path class="ln" d="M646 272V320" marker-end="url(#ah)"/><path class="ln" d="M564.0 356H530" marker-end="url(#ah)"/><path class="ln" d="M402 356H368.0" marker-end="url(#ah)"/><path class="ln" d="M466 316V292H600V272" marker-end="url(#ah)"/><path class="ln" d="M204.0 356H106V272" marker-end="url(#ah)"/><g class="nd"><rect x="204.0" y="72" width="164" height="72" rx="9"/><text class="nm" x="286.0" y="96" text-anchor="middle">Kickstart %post</text><text class="sb" x="286.0" y="114" text-anchor="middle">Ansible user, key,</text><text class="sb" x="286.0" y="130" text-anchor="middle">sudo, host cert</text></g><g class="nd"><rect x="384.0" y="72" width="164" height="72" rx="9"/><text class="nm" x="466.0" y="96" text-anchor="middle">Control node</text><text class="sb" x="466.0" y="114" text-anchor="middle">cfg, inventory,</text><text class="sb" x="466.0" y="130" text-anchor="middle">vaulted munge key</text></g><g class="nd"><rect x="564.0" y="72" width="164" height="72" rx="9"/><text class="nm" x="646.0" y="96" text-anchor="middle">Your RPM builds</text><text class="sb" x="646.0" y="114" text-anchor="middle">munge + Slurm in a</text><text class="sb" x="646.0" y="130" text-anchor="middle">local dnf repo</text></g><g class="nd"><rect x="24.0" y="200" width="164" height="72" rx="9"/><text class="nm" x="106.0" y="224" text-anchor="middle">Drain node</text><text class="sb" x="106.0" y="242" text-anchor="middle">scontrol drain,</text><text class="sb" x="106.0" y="258" text-anchor="middle">jobs finish</text></g><g class="nd"><rect x="204.0" y="200" width="164" height="72" rx="9"/><text class="nm" x="286.0" y="224" text-anchor="middle">Reimage</text><text class="sb" x="286.0" y="242" text-anchor="middle">image boots with the</text><text class="sb" x="286.0" y="258" text-anchor="middle">account and host cert</text></g><g class="nd"><rect x="384.0" y="200" width="164" height="72" rx="9"/><text class="nm" x="466.0" y="224" text-anchor="middle">Ansible connects</text><text class="sb" x="466.0" y="242" text-anchor="middle">host key trusted,</text><text class="sb" x="466.0" y="258" text-anchor="middle">no prompts</text></g><g class="nd"><rect x="564.0" y="200" width="164" height="72" rx="9"/><text class="nm" x="646.0" y="224" text-anchor="middle">Run site.yml</text><text class="sb" x="646.0" y="242" text-anchor="middle">pinned RPMs, NFS,</text><text class="sb" x="646.0" y="258" text-anchor="middle">munge key, slurmd</text></g><g class="nd"><rect x="564.0" y="320" width="164" height="72" rx="9"/><text class="nm" x="646.0" y="344" text-anchor="middle">Verify</text><text class="sb" x="646.0" y="362" text-anchor="middle">munge -n | unmunge</text><text class="sb" x="646.0" y="378" text-anchor="middle">sinfo shows idle</text></g><g class="nd"><polygon points="402,356 466,316 530,356 466,396"/><text class="sb2" x="466" y="360" text-anchor="middle">Healthy?</text></g><g class="nd end"><rect x="204.0" y="320" width="164" height="72" rx="9"/><text class="nm" x="286.0" y="344" text-anchor="middle">Back in service</text><text class="sb" x="286.0" y="362" text-anchor="middle">scontrol update</text><text class="sb" x="286.0" y="378" text-anchor="middle">state=resume</text></g><text class="lt" x="385" y="348" text-anchor="middle">yes</text><text class="lt" x="533" y="286" text-anchor="middle">no: fix, rerun</text><text class="lt" x="114" y="324" text-anchor="start">next reimage</text></svg><figcaption>Node lifecycle: one-time setup feeds a loop of drain, reimage, configure, verify, resume.</figcaption></figure>
+<p>The one-time setup feeds every pass: the kickstart makes the node reachable, the control node drives it, and your repo supplies the pinned builds. A failed check loops back to the playbook, never to hand fixes on the node.</p></section><section class="part" id="step-by-step-rollout"><h2>2. Step-by-step rollout</h2>
+<p>Eight steps take you from source tarballs to 10 idle nodes in <code>sinfo</code>. Steps 1 to 6 are one-time setup; steps 7 and 8 repeat for every new or reimaged host.</p>
+<h3>1. Build the RPMs</h3>
+<p>Build munge first, install its <code>munge-devel</code> on the build host, then build Slurm against it.</p>
+<pre><code>rpmbuild -ta munge-0.5.16.tar.xz
+dnf install ~/rpmbuild/RPMS/x86_64/munge-devel-*.rpm ~/rpmbuild/RPMS/x86_64/munge-libs-*.rpm
+rpmbuild -ta slurm-24.11.1.tar.bz2      # add --with pmix etc. as you need
+</code></pre>
+<p>Check that each package carries its unit file, so you never hand-write one:</p>
+<pre><code>rpm -qlp ~/rpmbuild/RPMS/x86_64/slurm-slurmd-*.rpm | grep '\.service'
+rpm -qlp ~/rpmbuild/RPMS/x86_64/munge-[0-9]*.rpm   | grep '\.service'
+</code></pre>
+<h3>2. Publish a local repo</h3>
+<pre><code>mkdir -p /srv/repo/hpc/el9
+cp ~/rpmbuild/RPMS/x86_64/{munge,slurm}*.rpm /srv/repo/hpc/el9/
+createrepo_c --update /srv/repo/hpc/el9
+</code></pre>
+<p>Serve the directory over HTTP (or from NFS). Keep old builds in the repo, so a rollback is a version change in the playbook.</p>
+<h3>3. Set up the control node</h3>
+<pre><code>dnf install ansible-core
+ansible-galaxy collection install ansible.posix
+</code></pre>
+<p>Project layout:</p>
+<pre><code>slurm-ansible/
+  ansible.cfg
+  inventory.ini
+  site.yml
+  files/munge.key        # vault-encrypted, see step 5
+</code></pre>
+<p><code>ansible.cfg</code>:</p>
+<pre><code>[defaults]
+inventory = inventory.ini
+remote_user = ansible
+forks = 10
+
+[ssh_connection]
+pipelining = True
+ssh_args = -o ControlMaster=auto -o ControlPersist=60s -o UserKnownHostsFile=~/.ssh/known_hosts_cluster
+</code></pre>
+<p>Pipelining and ControlPersist cut each task to one SSH round trip; the separate known_hosts file keeps cluster host keys apart from your personal ones (see the SSH section).</p>
+<h3>4. Write the inventory</h3>
+<pre><code>[slurm_nodes]
+node[01:10].cluster.example.com
+</code></pre>
+<p>Test reachability: <code>ansible slurm_nodes -m ping</code>.</p>
+<h3>5. Prepare the shared pieces</h3>
+<ul>
+<li><strong>Munge key.</strong> Copy the controller's key to <code>files/munge.key</code>, then <code>ansible-vault encrypt files/munge.key</code>. The copy module decrypts it on the fly when you run with <code>--ask-vault-pass</code>.</li>
+<li><strong>UIDs and GIDs.</strong> <code>munge</code> and <code>slurm</code> must have the same IDs on every node and on the controller. The playbook pins them; if your directory service (AD/SSSD) already provides these accounts, delete those four tasks.</li>
+<li><strong>NFS share.</strong> Export the directory holding <code>slurm.conf</code> read-only to the compute subnet, and check that <code>NodeName</code> entries match each node's short hostname.</li>
+</ul>
+<h3>6. Write the playbook (<code>site.yml</code>)</h3>
+<pre><code>- name: Slurm compute nodes
+  hosts: slurm_nodes
+  become: true
+  vars:
+    slurm_ver: &quot;24.11.1-1.el9&quot;
+    munge_ver: &quot;0.5.16-1.el9&quot;
+    repo_url: http://repo01/hpc/el9/
+    nfs_server: nfs01
+    nfs_export: /export/slurm
+    slurm_mnt: /shared/slurm
+    munge_id: 990          # must match the controller
+    slurm_id: 991          # must match the controller
+
+  tasks:
+    - name: munge group
+      ansible.builtin.group: {name: munge, gid: &quot;{{ munge_id }}&quot;, system: true}
+    - name: munge user
+      ansible.builtin.user: {name: munge, uid: &quot;{{ munge_id }}&quot;, group: munge, system: true, shell: /sbin/nologin, home: /var/lib/munge, create_home: false}
+    - name: slurm group
+      ansible.builtin.group: {name: slurm, gid: &quot;{{ slurm_id }}&quot;, system: true}
+    - name: slurm user
+      ansible.builtin.user: {name: slurm, uid: &quot;{{ slurm_id }}&quot;, group: slurm, system: true, shell: /sbin/nologin, home: /var/lib/slurm, create_home: false}
+
+    - name: Local repo with my builds
+      ansible.builtin.yum_repository:
+        name: local-hpc
+        description: Locally built Slurm and munge
+        baseurl: &quot;{{ repo_url }}&quot;
+        gpgcheck: false            # true if you sign your RPMs
+
+    - name: Is EPEL configured?
+      ansible.builtin.stat: {path: /etc/yum.repos.d/epel.repo}
+      register: epel
+
+    - name: Never take Slurm or munge from EPEL
+      ansible.builtin.lineinfile:
+        path: /etc/yum.repos.d/epel.repo
+        insertafter: '^\[epel\]'
+        line: &quot;exclude=slurm* munge*&quot;
+      when: epel.stat.exists
+
+    - name: Install pinned builds
+      ansible.builtin.dnf:
+        name:
+          - &quot;munge-{{ munge_ver }}&quot;
+          - &quot;munge-libs-{{ munge_ver }}&quot;
+          - &quot;slurm-{{ slurm_ver }}&quot;
+          - &quot;slurm-slurmd-{{ slurm_ver }}&quot;
+          - nfs-utils
+        state: present
+
+    - name: Mount the central Slurm config share
+      ansible.posix.mount:
+        src: &quot;{{ nfs_server }}:{{ nfs_export }}&quot;
+        path: &quot;{{ slurm_mnt }}&quot;
+        fstype: nfs
+        opts: ro,hard,_netdev
+        state: mounted
+
+    - name: Install the munge key
+      ansible.builtin.copy:
+        src: files/munge.key
+        dest: /etc/munge/munge.key
+        owner: munge
+        group: munge
+        mode: &quot;0400&quot;
+      notify: restart munge
+
+    - name: Slurm log directory
+      ansible.builtin.file: {path: /var/log/slurm, state: directory, owner: slurm, group: slurm, mode: &quot;0755&quot;}
+
+    - name: Point slurmd at slurm.conf on NFS
+      ansible.builtin.copy:
+        dest: /etc/sysconfig/slurmd
+        content: &quot;SLURM_CONF={{ slurm_mnt }}/slurm.conf\n&quot;
+      notify: restart slurmd
+
+    - name: slurmd drop-in directory
+      ansible.builtin.file: {path: /etc/systemd/system/slurmd.service.d, state: directory}
+
+    - name: slurmd waits for munge and the NFS mount
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/slurmd.service.d/local.conf
+        content: |
+          [Unit]
+          After=munge.service
+          RequiresMountsFor={{ slurm_mnt }}
+      notify: [reload systemd, restart slurmd]
+
+    - name: Apply the reload and restarts now
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable and start munge, then slurmd
+      ansible.builtin.systemd: {name: &quot;{{ item }}&quot;, enabled: true, state: started}
+      loop: [munge, slurmd]
+
+  handlers:
+    - name: reload systemd
+      ansible.builtin.systemd: {daemon_reload: true}
+    - name: restart munge
+      ansible.builtin.systemd: {name: munge, state: restarted}
+    - name: restart slurmd
+      ansible.builtin.systemd: {name: slurmd, state: restarted}
+</code></pre>
+<p>The unit files come from your RPMs; your own settings live only in the drop-in, so an RPM upgrade never overwrites them. Handlers run in the order they are listed, so systemd reloads before slurmd restarts.</p>
+<h3>7. Run it: dry run, one node, then all</h3>
+<pre><code>ansible-playbook site.yml --ask-vault-pass --check --diff
+ansible-playbook site.yml --ask-vault-pass --limit node01.cluster.example.com
+ansible-playbook site.yml --ask-vault-pass
+</code></pre>
+<p>The check run stops at the service tasks on a bare host, because the packages are not there yet; that is expected.</p>
+<h3>8. Verify</h3>
+<pre><code>ansible slurm_nodes -b -m shell -a &quot;munge -n | unmunge | grep STATUS; systemctl is-active slurmd&quot;
+munge -n | ssh node01 unmunge        # cross-host: key matches the controller
+sinfo -N                             # on the controller: nodes idle
+</code></pre>
+<p>A node that shows <code>down</code> or <code>unknown</code>: read <code>/var/log/slurm/slurmd.log</code> on it, then check its hostname against <code>NodeName</code> in slurm.conf.</p></section><section class="part" id="ssh-and-reimaged-hosts"><h2>3. SSH and reimaged hosts</h2>
+<p>Fix SSH at provisioning time, not in Ansible: bake the Ansible account into the image, and give each host a host key the control node already trusts. Then a reimaged node is reachable the moment it boots.</p>
+<h3>Why a reimage breaks Ansible</h3>
+<p>A reimage causes two separate failures, and both show up as <code>UNREACHABLE</code>:</p>
+<ol>
+<li><strong>New host key.</strong> The fresh OS generates new <code>/etc/ssh/ssh_host_*</code> keys. Your control node still holds the old key in known_hosts, so SSH refuses with <code>REMOTE HOST IDENTIFICATION HAS CHANGED</code>.</li>
+<li><strong>No way in.</strong> The new image has no <code>authorized_keys</code> for your account and no sudo rule, so login or <code>become</code> fails even after the host key is sorted.</li>
+</ol>
+<h3>Fix the login: bake the Ansible account into the image</h3>
+<p>Add this to your kickstart <code>%post</code> (or the Puppet class that provisions bare metal), so every image boots ready for Ansible:</p>
+<pre><code>useradd -m -u 2000 -s /bin/bash ansible
+install -d -m 700 -o ansible -g ansible /home/ansible/.ssh
+echo 'from=&quot;10.0.0.5&quot; ssh-ed25519 AAAA...control-node-key ansible@ctl' &gt; /home/ansible/.ssh/authorized_keys
+chown ansible:ansible /home/ansible/.ssh/authorized_keys &amp;&amp; chmod 600 /home/ansible/.ssh/authorized_keys
+echo 'ansible ALL=(ALL) NOPASSWD: ALL' &gt; /etc/sudoers.d/ansible &amp;&amp; chmod 440 /etc/sudoers.d/ansible
+</code></pre>
+<p>The <code>from=</code> option limits that key to logins from the control node's address. Use a local account with a fixed UID, so Ansible still works when AD or SSSD is down.</p>
+<h3>Fix the host key: four options</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>How it works</th>
+<th>Hand work per reimage</th>
+<th>Security</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Turn checking off</td>
+<td><code>host_key_checking = False</code> in ansible.cfg</td>
+<td>None</td>
+<td>Accepts any host, including an impostor</td>
+<td>A throwaway lab only</td>
+</tr>
+<tr>
+<td>accept-new + remove the old key</td>
+<td><code>-o StrictHostKeyChecking=accept-new</code> in <code>ssh_args</code>; run <code>ssh-keygen -f ~/.ssh/known_hosts_cluster -R &lt;host&gt;</code> after each reimage</td>
+<td>One command</td>
+<td>Trusts the first key seen after a reimage</td>
+<td>A quick fix today</td>
+</tr>
+<tr>
+<td>Keep host keys across reimages</td>
+<td>Save each host's <code>/etc/ssh/ssh_host_*</code> on the provisioning server; <code>%post</code> restores them</td>
+<td>None</td>
+<td>Strong: the key never changes</td>
+<td>Fixed hardware with a provisioner</td>
+</tr>
+<tr>
+<td>SSH host certificates</td>
+<td>A host CA signs every host key; known_hosts trusts the CA, not each key</td>
+<td>None</td>
+<td>Strong, and no known_hosts upkeep at all</td>
+<td>The long-term setup</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start with <strong>accept-new</strong> now (it still refuses a changed key, so you keep MITM protection between reimages), and move to <strong>host certificates</strong> when you next touch the kickstart.</p>
+<h3>Setting up host certificates</h3>
+<p>One time, on a protected admin host (ideally the provisioning server):</p>
+<pre><code>ssh-keygen -t ed25519 -f /root/hostca/host_ca -C &quot;cluster host CA&quot;
+</code></pre>
+<p>For each host at provisioning time, sign its host key with the names you use in the inventory:</p>
+<pre><code>ssh-keygen -s /root/hostca/host_ca -h -I node07 \
+  -n node07,node07.cluster.example.com -V +52w \
+  /etc/ssh/ssh_host_ed25519_key.pub
+# writes /etc/ssh/ssh_host_ed25519_key-cert.pub
+</code></pre>
+<p>The simplest way to run this is to let the provisioning server generate and sign each host key, then inject both files in <code>%post</code>; that also gives you the "keep host keys" option for free.</p>
+<p>On every node, <code>/etc/ssh/sshd_config.d/50-hostcert.conf</code>:</p>
+<pre><code>HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub
+</code></pre>
+<p>On the control node, <code>~/.ssh/known_hosts_cluster</code> holds a single line, and never changes again:</p>
+<pre><code>@cert-authority *.cluster.example.com ssh-ed25519 AAAA...host_ca.pub
+</code></pre>
+<p>Two details: the names after <code>-n</code> must match what Ansible connects to (short name, FQDN, or both), and certificates expire, so re-sign before the <code>-V</code> period runs out.</p>
+<h3>Other ways to take the pain out of SSH</h3>
+<ul>
+<li><strong>Pull mode.</strong> <code>ansible-pull</code> at first boot (from a git repo of the playbook) configures the node itself, with no inbound SSH at all. It suits self-provisioning nodes, but you lose central <code>--check</code> runs and one-place output.</li>
+<li><strong>Connection tuning.</strong> <code>pipelining = True</code> and <code>ControlPersist</code> in <code>ansible.cfg</code> (step 3) remove most of the slowness people blame on SSH.</li>
+<li><strong>Quick diagnosis.</strong> <code>ansible node07 -m ping -vvvv</code> shows the exact SSH command and the refusal reason.</li>
+</ul></section><section class="part" id="reimage-runbook-and-upgrades"><h2>4. Reimage runbook and upgrades</h2>
+<p>A reimaged node goes back into service in seven commands, none of them on the node itself.</p>
+<h3>Reimaging one node</h3>
+<ol>
+<li>Drain it and let running jobs finish: <code>scontrol update nodename=node07 state=drain reason="reimage"</code></li>
+<li>Reimage it with your provisioner. The kickstart <code>%post</code> lays down the Ansible account, its key and sudo rule, and the host key or certificate.</li>
+<li>Only if you use accept-new rather than host keys or certificates: <code>ssh-keygen -f ~/.ssh/known_hosts_cluster -R node07.cluster.example.com</code></li>
+<li>Check that Ansible can reach it: <code>ansible node07.cluster.example.com -m ping</code></li>
+<li>Configure it: <code>ansible-playbook site.yml --ask-vault-pass --limit node07.cluster.example.com</code></li>
+<li>Verify: <code>munge -n | ssh node07 unmunge</code> and <code>sinfo -n node07</code></li>
+<li>Return it to service: <code>scontrol update nodename=node07 state=resume</code></li>
+</ol>
+<h3>Upgrading Slurm</h3>
+<ol>
+<li>Build the new version (step 1) and add it to the repo (step 2); keep the old RPMs there for rollback.</li>
+<li>Upgrade in Slurm's order: slurmdbd first, then slurmctld, then the slurmd nodes. Check the Slurm upgrade guide for how many releases slurmd may trail slurmctld.</li>
+<li>Change <code>slurm_ver</code> in <code>site.yml</code>.</li>
+<li>Roll the nodes in small batches: drain them, then run with <code>--limit</code> or add <code>serial: 2</code> to the play, and resume each batch once <code>sinfo</code> shows it idle.</li>
+</ol>
+<p>To roll back, set <code>slurm_ver</code> to the old build and add <code>allow_downgrade: true</code> to the install task for that run.</p></section><section class="part" id="glossary"><h2>5. Glossary</h2>
+<p>Every Ansible term used in this guide, with where it appears in the Slurm setup.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>What it is</th>
+<th>In this Slurm setup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Control node</td>
+<td>The machine you run Ansible from; targets need only SSH and Python (Rocky has both)</td>
+<td>Your admin host with <code>slurm-ansible/</code></td>
+</tr>
+<tr>
+<td>Managed nodes</td>
+<td>The hosts Ansible configures</td>
+<td>node01 to node10</td>
+</tr>
+<tr>
+<td>Inventory</td>
+<td>The list of hosts, sorted into groups (like a Slurm node list)</td>
+<td><code>inventory.ini</code>, group <code>[slurm_nodes]</code></td>
+</tr>
+<tr>
+<td>ansible.cfg</td>
+<td>Ansible's defaults: which user to connect as, how many hosts at once, SSH options</td>
+<td><code>remote_user = ansible</code>, <code>forks = 10</code>, pipelining</td>
+</tr>
+<tr>
+<td>Module</td>
+<td>One built-in action, such as installing a package or copying a file</td>
+<td><code>dnf</code>, <code>copy</code>, <code>systemd</code>, <code>mount</code>, <code>user</code></td>
+</tr>
+<tr>
+<td>Task</td>
+<td>One call to a module with your settings, plus a name for the log</td>
+<td>"Install the munge key"</td>
+</tr>
+<tr>
+<td>Play</td>
+<td>A list of tasks applied to a group of hosts</td>
+<td><code>hosts: slurm_nodes</code> and everything under it</td>
+</tr>
+<tr>
+<td>Playbook</td>
+<td>A YAML file holding one or more plays (like a job script you can safely rerun)</td>
+<td><code>site.yml</code></td>
+</tr>
+<tr>
+<td>Handler</td>
+<td>A task that runs only when another task actually changed something, and only once at the end</td>
+<td><code>restart munge</code>, <code>restart slurmd</code></td>
+</tr>
+<tr>
+<td>notify</td>
+<td>How a task triggers a handler</td>
+<td>The munge key task notifies <code>restart munge</code></td>
+</tr>
+<tr>
+<td>Variables</td>
+<td>Values you reuse across tasks, written <code>{{ name }}</code></td>
+<td><code>slurm_ver</code>, <code>nfs_server</code></td>
+</tr>
+<tr>
+<td>group_vars / host_vars</td>
+<td>Files that hold variables for a group or a single host, outside the playbook</td>
+<td>Next step: move <code>slurm_ver</code> into <code>group_vars/slurm_nodes.yml</code></td>
+</tr>
+<tr>
+<td>Facts</td>
+<td>Details Ansible collects from each host before a play runs: OS, IPs, memory, CPUs</td>
+<td><code>ansible node01 -m setup</code> shows them all</td>
+</tr>
+<tr>
+<td>Template</td>
+<td>A file containing variables (Jinja2) that Ansible fills in per host</td>
+<td>Used if slurm.conf were pushed out rather than read from NFS</td>
+</tr>
+<tr>
+<td>become</td>
+<td>Running tasks with sudo</td>
+<td><code>become: true</code></td>
+</tr>
+<tr>
+<td>Idempotence</td>
+<td>A rerun changes only what differs; a second run reports <code>changed=0</code></td>
+<td>Why rerunning <code>site.yml</code> after a reimage is safe</td>
+</tr>
+<tr>
+<td>Check mode</td>
+<td>A dry run that reports what would change without changing it</td>
+<td><code>--check --diff</code></td>
+</tr>
+<tr>
+<td>Ad-hoc command</td>
+<td>One module run from the command line, no playbook</td>
+<td><code>ansible slurm_nodes -m ping</code></td>
+</tr>
+<tr>
+<td>Vault</td>
+<td>Encryption for secrets kept in the repo</td>
+<td>The munge key file</td>
+</tr>
+<tr>
+<td>Role</td>
+<td>A playbook split into a standard folder layout (tasks, handlers, files, templates, defaults) for reuse</td>
+<td>A future <code>roles/slurm_node/</code></td>
+</tr>
+<tr>
+<td>Collection</td>
+<td>A downloadable bundle of extra modules</td>
+<td><code>ansible.posix</code>, which provides <code>mount</code></td>
+</tr>
+<tr>
+<td>Tags</td>
+<td>Labels that let you run only part of a playbook</td>
+<td>Tag the munge tasks <code>munge</code>, then run <code>--tags munge</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3>How a run goes</h3>
+<ol>
+<li>Ansible reads the inventory and picks the hosts.</li>
+<li>It connects to them over SSH, 10 at a time with <code>forks = 10</code>.</li>
+<li>It collects facts from each host.</li>
+<li>It runs the tasks in order on every host. Each task reports <code>ok</code> (nothing to do), <code>changed</code> or <code>failed</code>, and a failed host is dropped for the rest of the run.</li>
+<li>Handlers run at the end, or wherever you put <code>flush_handlers</code>.</li>
+</ol></section>
+</div></main>
+<footer>Examples use generic hostnames, IDs and versions. Verify against your environment and the Slurm and Ansible documentation before production use.</footer>
+</body>
+</html>
