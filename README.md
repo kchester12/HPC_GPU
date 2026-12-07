@@ -9,6 +9,7 @@ Scope, stated plainly: the scheduler, OOM, and Ansible notes draw on my day-to-d
 
 | Runbook | What it covers |
 |---|---|
+| [Kubernetes Mixed Training + Inference Starter Guide](https://github.com/kchester12/HPC_GPU/blob/main/k8s_mixed_training_inference_guide.md) | Slurm/LSF-to-Kubernetes mental model, procurement requirements for a 10-node GPU cluster, and a lab-to-bare-metal path with GPU Operator, Kueue, Volcano and KServe/vLLM (Markdown with Mermaid diagrams) |
 | [Onboarding STAR-CCM+ on Slurm and AWS ParallelCluster (slides)](https://kchester12.github.io/HPC_GPU/presentations/starccm-slurm-aws-onboarding-runbook.pdf) | Eight-slide deck on memory sizing, GPU launch, Design Manager pre-allocation and ParallelCluster, with go-live checks ([PowerPoint with speaker notes](presentations/starccm-slurm-aws-onboarding-runbook.pptx)) |
 | [Tracing an MPI or Training Job End to End](https://kchester12.github.io/HPC_GPU/tracing_mpi_job_end_to_end.html) | Mapping every rank, network peer, open file, and GPU a job touches from its Slurm job ID, with the [`jobtrace.py`](scripts/jobtrace.py) script |
 | [HPC Scheduler Ports and Firewall Reference](https://kchester12.github.io/HPC_GPU/hpc_scheduler_ports.html) | Default ports for Slurm, LSF, Grid Engine, PBS and supporting services, with firewall pitfalls and verification commands |
