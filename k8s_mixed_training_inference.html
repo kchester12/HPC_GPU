@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kubernetes Mixed Training + Inference Starter Guide</title>
+<meta name="description" content="For Slurm, LSF and Grid Engine admins: procurement requirements for a 10-node GPU cluster, the Kubernetes mental model, and a lab-to-bare-metal path with GPU Operator, Kueue, Volcano and KServe/vLLM.">
+<style>
+:root{--text:#e8f1ff;--muted:#9db2cc;--cyan:#40d9ff;--green:#43e3a2;--amber:#ffcb66;--accent:#43e3a2;--shadow:0 16px 42px rgba(0,0,0,.28)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(circle at 20% 0,#123357 0,#07111f 38%,#030914 100%);color:var(--text);font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:24px 20px 22px;border-bottom:1px solid #203650;background:rgba(5,15,28,.84)}
+.wrap{max-width:980px;margin:auto}
+.back{display:inline-block;margin-bottom:8px;color:var(--cyan);text-decoration:none;font-size:14px;font-weight:700}.back:hover{text-decoration:underline}
+h1{margin:0;font-size:clamp(26px,4.5vw,40px);letter-spacing:-.03em;line-height:1.2}
+.sub{margin:8px 0 0;color:var(--muted)}
+main{padding:24px 20px 70px}
+nav.toc{margin:0 0 22px;padding:16px 18px;border:1px solid #2a4b6b;border-radius:14px;background:rgba(10,24,41,.85)}
+nav.toc strong{display:block;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan);margin-bottom:8px}
+nav.toc ol{margin:0;padding-left:22px;columns:2;column-gap:28px}nav.toc li{break-inside:avoid}
+nav.toc a{color:var(--text);text-decoration:none}nav.toc a:hover{color:var(--cyan)}
+section.part{margin:0 0 22px;padding:22px 22px 18px;border:1px solid #203d59;border-radius:18px;background:rgba(10,24,41,.86);box-shadow:var(--shadow);position:relative;overflow:hidden}
+section.part::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--accent)}
+h2{margin:0 0 10px;font-size:23px;line-height:1.3}
+h3{margin:22px 0 8px;font-size:18px;color:#cfe6ff}
+p{margin:8px 0}a{color:var(--cyan)}
+ul,ol{margin:8px 0;padding-left:22px}li{margin:5px 0}
+code{font:14px ui-monospace,SFMono-Regular,Consolas,monospace;background:#0b2036;border:1px solid #1f3e5c;border-radius:6px;padding:1px 5px;color:#bfeaff}
+pre{margin:10px 0;background:#050c16;border:1px solid #1d3851;border-radius:10px;padding:14px;overflow:auto}
+pre code{background:none;border:0;padding:0;font-size:14px;line-height:1.5;white-space:pre}
+.table-wrap{overflow-x:auto;margin:10px 0}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:15px}
+th,td{border:1px solid #27455f;padding:9px 11px;text-align:left;vertical-align:top}
+th{background:#102943;color:#d6ecff}td{background:#0a1728}
+blockquote{margin:14px 0;padding:12px 16px;border-left:4px solid var(--cyan);background:#0b2236;border-radius:8px}
+blockquote p{margin:4px 0}blockquote strong{color:var(--cyan)}
+ul.task-list{list-style:none;padding-left:0}
+li.task-list-item{padding:10px 12px;margin:8px 0;border:1px solid #23425f;border-radius:11px;background:#0a1728}
+li.task-list-item label{display:inline}
+li.task-list-item input{width:17px;height:17px;margin:0 10px 0 0;vertical-align:-3px;accent-color:var(--green);cursor:pointer}
+li.task-list-item.done{opacity:.6}
+.progress{position:sticky;top:0;z-index:5;margin:0 0 18px;padding:10px 14px;border:1px solid #2a4b6b;border-radius:12px;background:rgba(7,19,33,.95);display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
+.bar{flex:1 1 180px;height:8px;border-radius:99px;background:#16304a;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--green);transition:width .2s}
+.progress button{border:1px solid #31516f;background:#112842;color:var(--text);padding:5px 11px;border-radius:9px;cursor:pointer;font-weight:700}
+footer{color:var(--muted);text-align:center;font-size:13px;padding:0 20px 40px}
+nav.toc+section.part{margin-top:0}
+.fig{margin:14px 0 6px;padding:14px;border:1px solid #1d3851;border-radius:12px;background:#07131f}
+.fig svg{display:block;width:100%;height:auto;font:13px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.fig figcaption{margin-top:8px;color:var(--muted);font-size:13px;text-align:center}
+.nd rect{fill:#0b2036;stroke:#2f6f9f;stroke-width:1.4}.nd text{fill:#e8f1ff}
+.nd.key rect{stroke:#40d9ff;fill:#0c2a42}.nd.k8s rect{stroke:#3f86c6}.nd.end rect{stroke:#43e3a2;fill:#0b2a26}.nd.warn rect{stroke:#ffcb66;fill:#2a2412}
+.ln{fill:none;stroke:#6f93b8;stroke-width:1.6}.ln.dash{stroke-dasharray:6 5}.ahp{fill:#6f93b8}
+.lb{fill:#07131f}.lt{fill:#9db2cc;font-size:12px}.lt.dim{fill:#9db2cc;font-style:italic}.hd{fill:#40d9ff;font-weight:700;font-size:13px}
+.life{stroke:#2a4b6b;stroke-dasharray:4 5}.opt{fill:rgba(64,217,255,.05);stroke:#2f6f9f;stroke-dasharray:3 3}.opttag{fill:#0c2a42;stroke:#2f6f9f}
+.badge{fill:#40d9ff}.bt{fill:#031021;font-weight:800;font-size:12px}
+@media(max-width:760px){nav.toc ol{columns:1}section.part{padding:18px 15px}}
+@media print{.fig{background:#fff!important}.nd rect,.lb{fill:#fff!important}.nd text,.lt{fill:#111!important}body{background:#fff;color:#111}header,nav.toc,section.part,td,th,blockquote,li.task-list-item{background:#fff!important;color:#111!important;box-shadow:none}pre,code{background:#f4f4f4!important;color:#111!important}.back,.progress{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<a class="back" href="./">← All runbooks</a>
+<h1>Kubernetes Mixed Training + Inference Starter Guide</h1>
+<p class="sub">Senior HPC administrators transitioning from Slurm, LSF, or Grid Engine. Laptop lab, single GPU node, and 10-server bare-metal cluster.</p>
+</div></header>
+<main><div class="wrap">
+<blockquote><p><strong>Status:</strong> Planning and learning guide. Validate compatibility, architecture, and vendor quotes before production deployment.</p></blockquote>
+<nav class="toc"><strong>Contents</strong><ol><li><a href="#procurement-requirements">0. Procurement Requirements</a></li><li><a href="#mental-model-shift-slurm-to-kubernetes">1. Mental Model Shift (Slurm to Kubernetes)</a></li><li><a href="#cluster-setup-laptop-lab-to-gpu-box">2. Cluster Setup (Laptop Lab to GPU Box)</a></li><li><a href="#gpus-as-resources-nvidia-gpu-operator">3. GPUs as Resources (NVIDIA GPU Operator)</a></li><li><a href="#gang-scheduling-volcano-kueue">4. Gang Scheduling (Volcano + Kueue)</a></li><li><a href="#mixed-workload-pattern">5. Mixed Workload Pattern</a></li><li><a href="#storage-lustre-csi-nfs-checkpoint-resume">6. Storage (Lustre CSI / NFS + Checkpoint Resume)</a></li><li><a href="#eda-angle-single-gpu-jobs-and-mig-density">7. EDA Angle (Single-GPU Jobs and MIG Density)</a></li><li><a href="#bare-metal-10-gpu-server-zero-to-hero-path">8. Bare-Metal 10-GPU-Server Zero-to-Hero Path</a></li><li><a href="#next-steps">Next Steps</a></li><li><a href="#references">References</a></li></ol></nav>
+
+<section class="part" id="procurement-requirements"><h2>0. Procurement Requirements</h2>
+<h3>A. Hardware requirements for a 10-GPU-server bare-metal cluster</h3>
+<p><strong>GPU choice</strong> (illustrative 8-GPU configurations):</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>GPU</th>
+<th>Memory</th>
+<th>Best for</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>H100 80GB SXM</strong></td>
+<td>80 GB HBM3</td>
+<td>Training-heavy, large models, throughput</td>
+<td>Native FP8, NVLink, MIG support; approximately 700 W per GPU.</td>
+</tr>
+<tr>
+<td><strong>A100 80GB</strong></td>
+<td>80 GB HBM2e</td>
+<td>Balanced workloads, existing codebases</td>
+<td>No native FP8; MIG support; potentially lower acquisition cost.</td>
+</tr>
+<tr>
+<td><strong>L40S 48GB</strong></td>
+<td>48 GB GDDR6</td>
+<td>Inference-heavy, cost-sensitive serving</td>
+<td>FP8 inference and LoRA; no MIG; approximately 350 W per GPU.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Other per-server specifications (planning targets):</strong></p>
+<ul>
+<li><strong>CPU:</strong> AMD EPYC 9004/9005 or Intel Xeon; target 64–128+ cores for data loading and preprocessing.</li>
+<li><strong>RAM:</strong> 1 TB+ per node; consider 1.5–2 TB for large host-side model/data operations. GPU KV cache generally resides in GPU memory, not system RAM.</li>
+<li><strong>Local scratch:</strong> 7–15 TB NVMe for checkpoints, dataset staging, and container layers. RAID-0 is not resilient; use only for disposable data.</li>
+<li><strong>Network:</strong> 400 Gbps+ InfiniBand NDR or RoCE v2; consider two NICs per node. NVLink/NVSwitch is highly desirable for tightly coupled multi-GPU training, but requirements depend on the workload and platform.</li>
+<li><strong>Power/cooling:</strong> An 8× H100 SXM server may draw approximately 8–12 kW; obtain measured vendor maximum and typical draw. Assess facility power, rack PDUs, airflow, and liquid-cooling options.</li>
+<li><strong>Rack space:</strong> Roughly 4U–8U per GPU server, vendor-dependent; reserve space for networking and serviceability.</li>
+</ul>
+<h3>B. Software stack (proposed baseline)</h3>
+<ul>
+<li>Ubuntu 24.04 LTS (or a vendor-supported alternative)</li>
+<li>NVIDIA driver, CUDA compatibility, and NVIDIA GPU Operator</li>
+<li>containerd and kubeadm (k3s for a small lab)</li>
+<li>Calico CNI and MetalLB for bare-metal LoadBalancer services</li>
+<li>Kueue for workload admission and quota management</li>
+<li>Volcano for gang scheduling, subject to integration design</li>
+<li>KServe with vLLM for inference serving</li>
+<li>Lustre CSI driver where supported, or NFS for a simpler lab</li>
+<li>DCGM exporter, Prometheus, and Grafana for GPU observability</li>
+</ul>
+<p><strong>Integration note:</strong> Kueue and Volcano are not automatically a complete, compatible stack simply by installing both. Select and test the supported job integration, admission, scheduling, and preemption behavior.</p>
+<h3>C. Workload-dependent decisions</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Workload profile</th>
+<th>Preferred GPU</th>
+<th>Partitioning</th>
+<th>Interconnect</th>
+<th>Storage emphasis</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Training-heavy</strong></td>
+<td>H100 80GB</td>
+<td>Full GPUs, limited MIG</td>
+<td>NVLink/NVSwitch + 400G+ IB</td>
+<td>Local NVMe + high-performance shared filesystem</td>
+<td>Prioritize throughput and gang scheduling.</td>
+</tr>
+<tr>
+<td><strong>Inference-heavy</strong></td>
+<td>L40S or H100</td>
+<td>MIG where supported; time-slicing where acceptable</td>
+<td>PCIe may suffice for smaller models</td>
+<td>Shared model store + local cache</td>
+<td>Prioritize latency, density, and cost/token.</td>
+</tr>
+<tr>
+<td><strong>Mixed</strong></td>
+<td>H100 or A100</td>
+<td>Full GPU and MIG pools where supported</td>
+<td>Fast intra- and inter-node fabric</td>
+<td>Scratch + shared checkpoints/models</td>
+<td>Isolate serving capacity and carefully test training preemption.</td>
+</tr>
+</tbody>
+</table></div>
+<h3>D. Illustrative cost bands (unverified late-2026 planning assumptions)</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th style="text-align: right;">Indicative band</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H100 8× GPU server</td>
+<td style="text-align: right;">$250k–$450k</td>
+</tr>
+<tr>
+<td>A100 8× GPU server</td>
+<td style="text-align: right;">$150k–$280k</td>
+</tr>
+<tr>
+<td>L40S 8× GPU server</td>
+<td style="text-align: right;">$80k–$150k</td>
+</tr>
+<tr>
+<td>10 H100 servers, hardware only</td>
+<td style="text-align: right;">$2.5M–$4.5M</td>
+</tr>
+</tbody>
+</table></div>
+<p>Budget an additional <strong>15–25% as a preliminary placeholder</strong> for networking and installation, then separately quote racks, power/cooling upgrades, storage, support, and software. These figures are <strong>not validated current market quotes</strong>.</p>
+<p><strong>Procurement action:</strong> Request vendor configurations and quotes for ten 8-GPU systems, dual 400G fabric options, 1.5 TB+ RAM, 10+ TB NVMe, OS/driver support, service contracts, and detailed power/cooling requirements. Compare against actual model sizes, throughput targets, latency SLOs, and training parallelism before selecting a GPU.</p>
+<figure class="fig"><svg viewBox="0 0 760 364" role="img" aria-label="Decision flow from workload profile to GPU choice, sizing and validation" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ahp"/></marker></defs><g class="nd key"><rect x="270" y="10" width="220" height="40" rx="9"/><text x="380.0" y="35.0" text-anchor="middle">Workload profile?</text></g><polyline class="ln" points="380,50 380,72 130,72 130,110" marker-end="url(#ah)"/><polyline class="ln" points="380,50 380,110" marker-end="url(#ah)"/><polyline class="ln" points="380,72 630,72 630,110" marker-end="url(#ah)"/><rect class="lb" x="78.80000000000001" y="82" width="102.39999999999999" height="17" rx="4"/><text class="lt" x="130" y="95" text-anchor="middle">Training-heavy</text><rect class="lb" x="325.5" y="82" width="109.0" height="17" rx="4"/><text class="lt" x="380" y="95" text-anchor="middle">Inference-heavy</text><rect class="lb" x="608.5" y="82" width="43.0" height="17" rx="4"/><text class="lt" x="630" y="95" text-anchor="middle">Mixed</text><g class="nd"><rect x="20" y="110" width="220" height="70" rx="9"/><text x="130.0" y="133.0" text-anchor="middle">H100 full GPUs</text><text x="130.0" y="150.0" text-anchor="middle">Fast GPU fabric</text><text x="130.0" y="167.0" text-anchor="middle">NVMe and Lustre</text></g><g class="nd"><rect x="270" y="110" width="220" height="70" rx="9"/><text x="380.0" y="141.5" text-anchor="middle">L40S or H100 MIG</text><text x="380.0" y="158.5" text-anchor="middle">Serving density</text></g><g class="nd"><rect x="520" y="110" width="220" height="70" rx="9"/><text x="630.0" y="141.5" text-anchor="middle">Full GPU and MIG pools</text><text x="630.0" y="158.5" text-anchor="middle">Serving isolation</text></g><polyline class="ln" points="130,180 130,205 630,205 630,180"/><polyline class="ln" points="380,180 380,205"/><polyline class="ln" points="380,205 380,235" marker-end="url(#ah)"/><g class="nd"><rect x="215" y="235" width="330" height="44" rx="9"/><text x="380.0" y="262.0" text-anchor="middle">Size servers, fabric, power and storage</text></g><polyline class="ln" points="380,279 380,310" marker-end="url(#ah)"/><g class="nd end"><rect x="215" y="310" width="330" height="44" rx="9"/><text x="380.0" y="337.0" text-anchor="middle">Validate software and scheduler integration</text></g></svg><figcaption>Workload profile drives GPU choice; every path ends in sizing and integration testing.</figcaption></figure></section><section class="part" id="mental-model-shift-slurm-to-kubernetes"><h2>1. Mental Model Shift (Slurm to Kubernetes)</h2>
+<p>These are <strong>analogies, not one-to-one replacements</strong>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Slurm / LSF / Grid Engine concept</th>
+<th>Kubernetes concept</th>
+<th>Important distinction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MPI rank</td>
+<td>Process inside a container/pod</td>
+<td>A pod is not necessarily one MPI rank.</td>
+</tr>
+<tr>
+<td>Partition / queue</td>
+<td>Namespace, quotas, node selectors, Kueue queues</td>
+<td>A Deployment is a controller for long-running replicas, not a partition.</td>
+</tr>
+<tr>
+<td><code>sbatch</code> job</td>
+<td>Kubernetes Job or supported batch controller</td>
+<td>Admission and gang scheduling may require additional components.</td>
+</tr>
+<tr>
+<td>Scheduler/controller daemon</td>
+<td>Kubernetes control-plane components</td>
+<td>StatefulSet is a workload controller, not a replacement for <code>qmaster</code>.</td>
+</tr>
+<tr>
+<td>GPU GRES</td>
+<td><code>nvidia.com/gpu</code> extended resource</td>
+<td>Exposed by NVIDIA device plugin/operator.</td>
+</tr>
+<tr>
+<td>Priority/fairshare</td>
+<td>PriorityClass, Kueue queues/cohorts</td>
+<td>Policies and fairness semantics differ from HPC schedulers.</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="fig"><svg viewBox="0 0 760 286" role="img" aria-label="Analogies between Slurm concepts and Kubernetes concepts" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ahp"/></marker></defs><text class="hd" x="150" y="20" text-anchor="middle">Slurm / LSF / Grid Engine</text><text class="hd" x="590" y="20" text-anchor="middle">Kubernetes</text><g class="nd"><rect x="20" y="34" width="260" height="48" rx="9"/><text x="150.0" y="63.0" text-anchor="middle">Slurm batch job</text></g><g class="nd k8s"><rect x="440" y="34" width="300" height="48" rx="9"/><text x="590.0" y="63.0" text-anchor="middle">Kubernetes Job</text></g><polyline class="ln dash" points="280,58 440,58" marker-end="url(#ah)"/><rect class="lb" x="315.4" y="42" width="89.19999999999999" height="17" rx="4"/><text class="lt" x="360" y="55" text-anchor="middle">analogous to</text><g class="nd"><rect x="20" y="96" width="260" height="48" rx="9"/><text x="150.0" y="125.0" text-anchor="middle">MPI ranks</text></g><g class="nd k8s"><rect x="440" y="96" width="300" height="48" rx="9"/><text x="590.0" y="125.0" text-anchor="middle">Processes in pods</text></g><polyline class="ln dash" points="280,120 440,120" marker-end="url(#ah)"/><rect class="lb" x="315.4" y="104" width="89.19999999999999" height="17" rx="4"/><text class="lt" x="360" y="117" text-anchor="middle">analogous to</text><g class="nd"><rect x="20" y="158" width="260" height="48" rx="9"/><text x="150.0" y="187.0" text-anchor="middle">Partition and quotas</text></g><g class="nd k8s"><rect x="440" y="158" width="300" height="48" rx="9"/><text x="590.0" y="178.5" text-anchor="middle">Queues, namespaces, quotas</text><text x="590.0" y="195.5" text-anchor="middle">and node placement</text></g><polyline class="ln dash" points="280,182 440,182" marker-end="url(#ah)"/><rect class="lb" x="315.4" y="166" width="89.19999999999999" height="17" rx="4"/><text class="lt" x="360" y="179" text-anchor="middle">analogous to</text><g class="nd"><rect x="20" y="220" width="260" height="48" rx="9"/><text x="150.0" y="249.0" text-anchor="middle">GPU GRES</text></g><g class="nd k8s"><rect x="440" y="220" width="300" height="48" rx="9"/><text x="590.0" y="249.0" text-anchor="middle">nvidia.com/gpu resource</text></g><polyline class="ln dash" points="280,244 440,244" marker-end="url(#ah)"/><rect class="lb" x="315.4" y="228" width="89.19999999999999" height="17" rx="4"/><text class="lt" x="360" y="241" text-anchor="middle">analogous to</text></svg><figcaption>Analogies, not one-to-one replacements.</figcaption></figure></section><section class="part" id="cluster-setup-laptop-lab-to-gpu-box"><h2>2. Cluster Setup (Laptop Lab to GPU Box)</h2>
+<h3>Laptop lab with kind</h3>
+<pre><code>kind create cluster --name mixed-lab
+kubectl get nodes
+</code></pre>
+<p>A normal kind lab is CPU-only; do not expect GPU Operator to expose GPUs without a specifically supported GPU setup.</p>
+<h3>Single GPU server with k3s</h3>
+<pre><code>curl -sfL https://get.k3s.io | sh -
+sudo k3s kubectl get nodes
+</code></pre>
+<p><strong>Security:</strong> Review downloaded installation scripts before running them with elevated privileges. Confirm k3s/container runtime, NVIDIA driver, and GPU Operator compatibility before installation.</p>
+<figure class="fig"><svg viewBox="0 0 760 76" role="img" aria-label="Progression from kind laptop lab to k3s GPU server to multi-node pilot to production" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ahp"/></marker></defs><g class="nd"><rect x="10" y="10" width="160" height="56" rx="9"/><text x="90.0" y="34.5" text-anchor="middle">kind</text><text x="90.0" y="51.5" text-anchor="middle">CPU-only laptop lab</text></g><polyline class="ln" points="170,38 200,38" marker-end="url(#ah)"/><g class="nd"><rect x="200" y="10" width="160" height="56" rx="9"/><text x="280.0" y="34.5" text-anchor="middle">k3s</text><text x="280.0" y="51.5" text-anchor="middle">GPU server</text></g><polyline class="ln" points="360,38 390,38" marker-end="url(#ah)"/><g class="nd"><rect x="390" y="10" width="160" height="56" rx="9"/><text x="470.0" y="34.5" text-anchor="middle">Multi-node</text><text x="470.0" y="51.5" text-anchor="middle">bare-metal pilot</text></g><polyline class="ln" points="550,38 580,38" marker-end="url(#ah)"/><g class="nd end"><rect x="580" y="10" width="160" height="56" rx="9"/><text x="660.0" y="34.5" text-anchor="middle">Production</text><text x="660.0" y="51.5" text-anchor="middle">mixed workloads</text></g></svg><figcaption>Grow one stage at a time.</figcaption></figure></section><section class="part" id="gpus-as-resources-nvidia-gpu-operator"><h2>3. GPUs as Resources (NVIDIA GPU Operator)</h2>
+<p>Example Helm installation (pin a tested chart version in production):</p>
+<pre><code>helm repo add nvidia https://helm.ngc.nvidia.com/nvidia
+helm repo update
+helm install gpu-operator nvidia/gpu-operator \
+  --namespace gpu-operator --create-namespace --wait
+</code></pre>
+<p>Example container GPU request:</p>
+<pre><code>resources:
+  limits:
+    nvidia.com/gpu: 1
+</code></pre>
+<p>MIG and time-slicing require compatible GPUs and explicit operator/device-plugin configuration. They are not interchangeable isolation models.</p></section><section class="part" id="gang-scheduling-volcano-kueue"><h2>4. Gang Scheduling (Volcano + Kueue)</h2>
+<p>Illustrative Volcano PodGroup:</p>
+<pre><code>apiVersion: scheduling.volcano.sh/v1beta1
+kind: PodGroup
+metadata:
+  name: train-pg
+spec:
+  minMember: 4
+  queue: training
+</code></pre>
+<p>The corresponding pods/jobs must be configured to use the chosen scheduler and PodGroup. This manifest alone does not enable gang scheduling. Kueue provides admission/quotas when correctly integrated with the job controller.</p>
+<figure class="fig"><svg viewBox="0 0 760 324" role="img" aria-label="Workload flows through Kueue admission, then to a gang scheduler, or waits in queue" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ahp"/></marker></defs><g class="nd key"><rect x="260" y="10" width="240" height="40" rx="9"/><text x="380.0" y="35.0" text-anchor="middle">Submit workload</text></g><polyline class="ln" points="380,50 380,80" marker-end="url(#ah)"/><g class="nd"><rect x="230" y="80" width="300" height="50" rx="9"/><text x="380.0" y="101.5" text-anchor="middle">Kueue admission</text><text x="380.0" y="118.5" text-anchor="middle">and quota check</text></g><polyline class="ln" points="320,130 200,180" marker-end="url(#ah)"/><rect class="lb" x="228.6" y="146" width="62.8" height="17" rx="4"/><text class="lt" x="260" y="159" text-anchor="middle">Admitted</text><polyline class="ln" points="440,130 580,180" marker-end="url(#ah)"/><rect class="lb" x="481.9" y="146" width="56.199999999999996" height="17" rx="4"/><text class="lt" x="510" y="159" text-anchor="middle">Pending</text><g class="nd"><rect x="40" y="180" width="320" height="50" rx="9"/><text x="200.0" y="201.5" text-anchor="middle">Configured batch controller</text><text x="200.0" y="218.5" text-anchor="middle">and gang scheduler</text></g><g class="nd warn"><rect x="440" y="180" width="280" height="50" rx="9"/><text x="580.0" y="210.0" text-anchor="middle">Wait in queue</text></g><polyline class="ln" points="200,230 200,272" marker-end="url(#ah)"/><rect class="lb" x="204" y="243" width="135.39999999999998" height="17" rx="4"/><text class="lt" x="208" y="256" text-anchor="start">Resources available</text><g class="nd end"><rect x="100" y="272" width="200" height="42" rx="9"/><text x="200.0" y="298.0" text-anchor="middle">Running</text></g></svg><figcaption>Admission and gang placement are separate steps that must be integrated.</figcaption></figure></section><section class="part" id="mixed-workload-pattern"><h2>5. Mixed Workload Pattern</h2>
+<ul>
+<li><strong>Serving:</strong> Reserve or prioritize capacity for vLLM/KServe inference, with availability and latency objectives.</li>
+<li><strong>Training:</strong> Use lower-priority, checkpointable jobs where eviction/restart is acceptable.</li>
+<li><strong>Density:</strong> Use MIG on supported GPUs or time-slicing only where performance interference is tolerable.</li>
+<li><strong>Important:</strong> Kueue workload priority does <strong>not</strong>, by itself, guarantee eviction of already-running pods or uninterrupted inference. Validate Kubernetes PriorityClass, preemption policies, admission strategy, and actual reclaim behavior end to end.</li>
+</ul>
+<p>Illustrative Kueue workload priority class:</p>
+<pre><code>apiVersion: kueue.x-k8s.io/v1beta1
+kind: WorkloadPriorityClass
+metadata:
+  name: serving-high
+value: 1000
+</code></pre>
+<figure class="fig"><svg viewBox="0 0 760 330" role="img" aria-label="Sequence: serving request, admission controller evaluates, optionally preempts checkpointable training, then admits" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ahp"/></marker></defs><g class="nd key"><rect x="30" y="10" width="200" height="46" rx="9"/><text x="130.0" y="38.0" text-anchor="middle">Serving request</text></g><g class="nd"><rect x="280" y="10" width="200" height="46" rx="9"/><text x="380.0" y="38.0" text-anchor="middle">Admission controller</text></g><g class="nd"><rect x="530" y="10" width="200" height="46" rx="9"/><text x="630.0" y="38.0" text-anchor="middle">Checkpointable training</text></g><line class="life" x1="130" y1="56" x2="130" y2="320"/><line class="life" x1="380" y1="56" x2="380" y2="320"/><line class="life" x1="630" y1="56" x2="630" y2="320"/><polyline class="ln" points="130,92 378,92" marker-end="url(#ah)"/><rect class="lb" x="196.2" y="70" width="115.6" height="17" rx="4"/><text class="lt" x="254" y="83" text-anchor="middle">Request capacity</text><polyline class="ln" points="380,118 430,118 430,142 384,142" marker-end="url(#ah)"/><rect class="lb" x="436" y="122" width="188.2" height="17" rx="4"/><text class="lt" x="440" y="135" text-anchor="start">Evaluate quota and priority</text><rect class="opt" x="100" y="164" width="580" height="96" rx="6"/><rect class="opttag" x="100" y="164" width="40" height="18" rx="4"/><text class="lt" x="120" y="177" text-anchor="middle">opt</text><text class="lt dim" x="150" y="177">Supported preemption policy permits reclaim</text><polyline class="ln" points="380,208 628,208" marker-end="url(#ah)"/><rect class="lb" x="439.6" y="186" width="128.8" height="17" rx="4"/><text class="lt" x="504" y="199" text-anchor="middle">Request preemption</text><polyline class="ln dash" points="630,242 382,242" marker-end="url(#ah)"/><rect class="lb" x="408.6" y="220" width="194.79999999999998" height="17" rx="4"/><text class="lt" x="506" y="233" text-anchor="middle">Capacity eventually released</text><polyline class="ln dash" points="380,300 132,300" marker-end="url(#ah)"/><rect class="lb" x="145.4" y="278" width="221.2" height="17" rx="4"/><text class="lt" x="256" y="291" text-anchor="middle">Admit when capacity is available</text></svg><figcaption>Reclaim happens only if the configured preemption policy allows it, and capacity is released eventually, not instantly.</figcaption></figure></section><section class="part" id="storage-lustre-csi-nfs-checkpoint-resume"><h2>6. Storage (Lustre CSI / NFS + Checkpoint Resume)</h2>
+<ul>
+<li>Use shared storage for datasets, model artifacts, and durable checkpoints.</li>
+<li>Use local NVMe for ephemeral caches and scratch.</li>
+<li>Ensure training applications save consistent checkpoints and can resume after pod eviction or node failure.</li>
+<li>Test CSI driver support, mount behavior, throughput, and recovery under node failures.</li>
+</ul></section><section class="part" id="eda-angle-single-gpu-jobs-and-mig-density"><h2>7. EDA Angle (Single-GPU Jobs and MIG Density)</h2>
+<ul>
+<li>Single-GPU EDA or statistical jobs can request <code>nvidia.com/gpu: 1</code>.</li>
+<li>MIG can improve packing for supported GPU models and suitable memory/compute profiles.</li>
+<li>Monitor GPU utilization, memory, throughput, and contention with DCGM exporter and Prometheus.</li>
+<li>Benchmark real applications before assuming MIG improves total throughput.</li>
+</ul></section><section class="part" id="bare-metal-10-gpu-server-zero-to-hero-path"><h2>8. Bare-Metal 10-GPU-Server Zero-to-Hero Path</h2>
+<p><strong>Reference sequence:</strong></p>
+<ol>
+<li>Validate OS, firmware, GPU/NIC drivers, time sync, DNS, and storage.</li>
+<li>Install/configure containerd and Kubernetes prerequisites.</li>
+<li>Design a resilient control plane; do <strong>not</strong> treat a single control-plane node as production HA.</li>
+<li>Bootstrap kubeadm, configure CNI, and join GPU workers.</li>
+<li>Configure MetalLB address pools and routing appropriate to the network.</li>
+<li>Install and validate NVIDIA GPU Operator and device discovery.</li>
+<li>Configure Kueue and the chosen gang scheduler with tested integration.</li>
+<li>Deploy KServe/vLLM with serving isolation, authentication, and observability.</li>
+<li>Integrate shared storage, checkpoints, and monitoring.</li>
+<li>Test mixed-workload admission, scheduling, preemption, failure recovery, and performance.</li>
+</ol>
+<p>Example <strong>lab-only</strong> control-plane bootstrap (CIDR must match the selected CNI/network design):</p>
+<pre><code>sudo kubeadm init --pod-network-cidr=192.168.0.0/16
+</code></pre>
+<p>Follow the generated kubeconfig and <code>kubeadm join</code> instructions, then install a version-compatible CNI using its official installation guide.</p>
+<figure class="fig"><svg viewBox="0 0 760 286" role="img" aria-label="Nine-step bare-metal build sequence from OS readiness to mixed workload acceptance tests" xmlns="http://www.w3.org/2000/svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="ahp"/></marker></defs><polyline class="ln" points="220,46.0 280,46.0" marker-end="url(#ah)"/><polyline class="ln" points="480,46.0 540,46.0" marker-end="url(#ah)"/><polyline class="ln" points="640.0,76 640.0,116" marker-end="url(#ah)"/><polyline class="ln" points="540,146.0 480,146.0" marker-end="url(#ah)"/><polyline class="ln" points="280,146.0 220,146.0" marker-end="url(#ah)"/><polyline class="ln" points="120.0,176 120.0,216" marker-end="url(#ah)"/><polyline class="ln" points="220,246.0 280,246.0" marker-end="url(#ah)"/><polyline class="ln" points="480,246.0 540,246.0" marker-end="url(#ah)"/><g class="nd"><rect x="20" y="16" width="200" height="60" rx="9"/><text x="120.0" y="42.5" text-anchor="middle">OS, firmware and</text><text x="120.0" y="59.5" text-anchor="middle">fabric readiness</text></g><circle class="badge" cx="22" cy="18" r="11"/><text class="bt" x="22" y="22.5" text-anchor="middle">1</text><g class="nd"><rect x="280" y="16" width="200" height="60" rx="9"/><text x="380.0" y="42.5" text-anchor="middle">containerd and Kubernetes</text><text x="380.0" y="59.5" text-anchor="middle">prerequisites</text></g><circle class="badge" cx="282" cy="18" r="11"/><text class="bt" x="282" y="22.5" text-anchor="middle">2</text><g class="nd"><rect x="540" y="16" width="200" height="60" rx="9"/><text x="640.0" y="42.5" text-anchor="middle">Control plane and</text><text x="640.0" y="59.5" text-anchor="middle">GPU workers</text></g><circle class="badge" cx="542" cy="18" r="11"/><text class="bt" x="542" y="22.5" text-anchor="middle">3</text><g class="nd"><rect x="540" y="116" width="200" height="60" rx="9"/><text x="640.0" y="142.5" text-anchor="middle">CNI and bare-metal</text><text x="640.0" y="159.5" text-anchor="middle">service networking</text></g><circle class="badge" cx="542" cy="118" r="11"/><text class="bt" x="542" y="122.5" text-anchor="middle">4</text><g class="nd"><rect x="280" y="116" width="200" height="60" rx="9"/><text x="380.0" y="151.0" text-anchor="middle">NVIDIA GPU Operator</text></g><circle class="badge" cx="282" cy="118" r="11"/><text class="bt" x="282" y="122.5" text-anchor="middle">5</text><g class="nd"><rect x="20" y="116" width="200" height="60" rx="9"/><text x="120.0" y="142.5" text-anchor="middle">Admission and gang</text><text x="120.0" y="159.5" text-anchor="middle">scheduling integration</text></g><circle class="badge" cx="22" cy="118" r="11"/><text class="bt" x="22" y="122.5" text-anchor="middle">6</text><g class="nd"><rect x="20" y="216" width="200" height="60" rx="9"/><text x="120.0" y="251.0" text-anchor="middle">KServe and vLLM</text></g><circle class="badge" cx="22" cy="218" r="11"/><text class="bt" x="22" y="222.5" text-anchor="middle">7</text><g class="nd"><rect x="280" y="216" width="200" height="60" rx="9"/><text x="380.0" y="242.5" text-anchor="middle">Shared storage and</text><text x="380.0" y="259.5" text-anchor="middle">GPU observability</text></g><circle class="badge" cx="282" cy="218" r="11"/><text class="bt" x="282" y="222.5" text-anchor="middle">8</text><g class="nd end"><rect x="540" y="216" width="200" height="60" rx="9"/><text x="640.0" y="242.5" text-anchor="middle">Mixed workload</text><text x="640.0" y="259.5" text-anchor="middle">acceptance tests</text></g><circle class="badge" cx="542" cy="218" r="11"/><text class="bt" x="542" y="222.5" text-anchor="middle">9</text></svg><figcaption>Follow the numbers: each layer is validated before the next goes on.</figcaption></figure></section><section class="part" id="next-steps"><h2>Next Steps</h2>
+<ol>
+<li><strong>Procurement:</strong> Obtain validated hardware quotes and facility sizing.</li>
+<li><strong>Lab:</strong> Stand up kind or one supported k3s GPU server.</li>
+<li><strong>Pilot:</strong> Test serving alongside checkpointable training on a GPU node.</li>
+<li><strong>Scale:</strong> Expand to a multi-node cluster only after verifying isolation, admission, preemption, recovery, and SLOs.</li>
+</ol></section><section class="part" id="references"><h2>References</h2>
+<ul>
+<li><a href="https://get.k3s.io">k3s installation endpoint</a></li>
+<li><a href="https://helm.ngc.nvidia.com/nvidia">NVIDIA Helm chart repository</a></li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> This is a planning and learning guide that flags architecture assumptions needing validation. It is not a verified bill of materials or production deployment runbook.</p>
+</blockquote>
+<p>Author: Koushik Chaudhuri · <a href="https://www.linkedin.com/in/koushik-chaudhuri-06211a4">LinkedIn</a></p></section>
+</div></main>
+<footer>Examples are generic. Verify commands, versions and prices against vendor documentation and current quotes before production use.</footer>
+</body>
+</html>
